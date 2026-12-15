@@ -578,6 +578,59 @@ hr {
 }
 
 
+/* ---------- Research tools (main page) ---------- */
+
+.st-key-research_tools {
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.st-key-research_tools .stButton button {
+    background-color: var(--light-sage);
+    color: var(--text-dark);
+    border: 1px solid #B9C5B6;
+    border-radius: 11px;
+    min-height: 2.8rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+    padding: 0.65rem 0.9rem;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease;
+}
+
+.st-key-research_tools .stButton button:hover {
+    background-color: var(--powder-blue);
+    border-color: var(--deep-sage);
+    color: var(--text-dark);
+}
+
+.st-key-research_tools .stButton button:focus-visible {
+    outline: 2px solid var(--deep-sage);
+    outline-offset: 2px;
+}
+
+.st-key-doc_actions {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+}
+
+.st-key-doc_actions .stButton button {
+    background-color: transparent;
+    color: var(--text-muted);
+    border: 1px solid #C9D3C6;
+    border-radius: 10px;
+    font-size: 0.8rem;
+}
+
+.st-key-doc_actions .stButton button:hover {
+    background-color: var(--soft-mint);
+    border-color: var(--deep-sage);
+    color: var(--text-dark);
+}
+
+
 /* ---------- Mobile responsiveness ---------- */
 
 @media (max-width: 640px) {
@@ -607,6 +660,17 @@ hr {
 
     [data-testid="stChatMessage"] {
         padding: 0.8rem;
+    }
+
+    /* Research tools: two tappable buttons per row on phones */
+
+    .st-key-research_tools [data-testid="stElementContainer"] {
+        flex: 1 1 calc(50% - 0.6rem);
+    }
+
+    .st-key-research_tools .stButton button {
+        width: 100%;
+        justify-content: flex-start;
     }
 }
 
@@ -1055,22 +1119,22 @@ with st.expander(
 
 
 # ==========================================
-# SIDEBAR
+# DOCUMENT AND RESEARCH TOOLS
+# (on the main page, so phones and tablets see them)
 # ==========================================
 
-with st.sidebar:
+document = st.session_state.get(
+    "document"
+)
 
-    st.header("Your workspace")
+if document:
 
-    st.caption(
-        "Upload a document on the main page to begin."
+    info_col, tools_col = st.columns(
+        [1, 2],
+        gap="medium"
     )
 
-    document = st.session_state.get(
-        "document"
-    )
-
-    if document:
+    with info_col:
 
         # Document information card.
 
@@ -1112,47 +1176,48 @@ with st.sidebar:
             unsafe_allow_html=True
         )
 
+    with tools_col:
+
         st.subheader("Research tools")
 
         st.caption(
             "Explore your document with one click."
         )
 
-        for question_text, label, icon in zip(
-            ACTIONS,
-            ACTION_LABELS,
-            ACTION_ICONS
+        with st.container(
+            horizontal=True,
+            key="research_tools"
         ):
 
-            if st.button(
-                label,
-                icon=icon,
-                width="stretch"
+            for question_text, label, icon in zip(
+                ACTIONS,
+                ACTION_LABELS,
+                ACTION_ICONS
             ):
 
-                action = question_text
+                if st.button(
+                    label,
+                    icon=icon
+                ):
 
-        st.divider()
+                    action = question_text
 
-        st.button(
-            "Clear conversation",
-            icon=":material/restart_alt:",
-            on_click=clear_chat,
-            width="stretch"
-        )
+        with st.container(
+            horizontal=True,
+            key="doc_actions"
+        ):
 
-        st.button(
-            "Remove document",
-            icon=":material/delete:",
-            on_click=remove_document,
-            width="stretch"
-        )
+            st.button(
+                "Clear conversation",
+                icon=":material/restart_alt:",
+                on_click=clear_chat
+            )
 
-    st.divider()
-
-    st.caption(
-        "SCHOLARCHAT · RESEARCH ASSISTANT"
-    )
+            st.button(
+                "Remove document",
+                icon=":material/delete:",
+                on_click=remove_document
+            )
 
 
 # ==========================================
@@ -1271,7 +1336,7 @@ else:
 
             <div class="welcome-description">
                 Your document is ready.
-                Select a research tool from the sidebar
+                Choose a research tool above
                 or ask your own question below.
             </div>
 
