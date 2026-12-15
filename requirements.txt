@@ -3,3 +3,6 @@ pymupdf==2.2
 sentence-transformers==6.2.0
 faiss-cpu==1.15.1
 google-genai==3.8.0
+python-docx
+python-pptx
+Pillow
