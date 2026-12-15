@@ -27,6 +27,8 @@ QUERY_PREFIX = (
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
+REQUEST_TIMEOUT_MS = 120000  # stop a stuck request after 2 minutes
+
 NOT_FOUND = (
     "The uploaded document does not contain sufficient "
     "information to answer this question."
@@ -150,7 +152,7 @@ def generate_answer(question, passages, api_key):
         return NOT_FOUND, []
 
     evidence = "\n\n".join(
-        f"[{n}] PDF page {p['page']}\n{p['text']}"
+        f"[{n}] {p.get('unit', 'page')} {p['page']}\n{p['text']}"
         for n, p in enumerate(passages, start=1)
     )
 
@@ -161,7 +163,10 @@ def generate_answer(question, passages, api_key):
     )
 
     try:
-        with genai.Client(api_key=api_key) as client:
+        with genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS)
+        ) as client:
 
             response = client.models.generate_content(
                 model=GEMINI_MODEL,

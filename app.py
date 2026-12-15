@@ -17,8 +17,10 @@ def render_content(body, unsafe_allow_html=False):
 
 
 from pdf_processor import (
+    KIND_LABELS,
     MAX_FILE_MB,
     MAX_PAGES,
+    SUPPORTED_EXTENSIONS,
     chunk_pages,
     extract_pages
 )
@@ -619,6 +621,11 @@ hr {
 from html import escape
 
 
+def safe_name(name):
+    """Keep file names simple so they are safe to display."""
+    return re.sub(r"[^\w.\- ]", "_", name)[:100] or "document"
+
+
 def remove_document():
 
     st.session_state.uploader_key += 1
@@ -638,10 +645,22 @@ def clear_chat():
 def answer_question(question, document, api_key):
     """Answer questions using document context and RAG."""
 
+    # Repeated button questions reuse the earlier answer (saves API quota)
+    if question in ACTIONS:
+
+        messages = document["messages"]
+
+        for i, m in enumerate(messages[:-1]):
+
+            if m["role"] == "user" and m["text"] == question:
+
+                return messages[i + 1]["text"], messages[i + 1]["sources"]
+
     all_passages = [
         {
             "text": p["text"],
             "page": p["page"],
+            "unit": p.get("unit", "page"),
             "filename": document["name"]
         }
         for p in document["pages"]
@@ -792,13 +811,15 @@ def show_sources(sources):
     if not sources:
         return
 
-    # Group references belonging to the same PDF page.
+    # Group references belonging to the same page, slide or part.
 
     by_page = {}
 
     for source in sources:
 
         page = source["page"]
+
+        unit = source.get("unit", "page")
 
         by_page.setdefault(
             page,
@@ -807,9 +828,7 @@ def show_sources(sources):
 
     pages = sorted(by_page)
 
-    page_word = (
-        "page" if len(pages) == 1 else "pages"
-    )
+    page_word = unit if len(pages) == 1 else unit + "s"
 
     # One collapsed References box.
 
@@ -820,13 +839,13 @@ def show_sources(sources):
     ):
 
         st.caption(
-            "Select a page to explore the supporting passages."
+            "Select a tab to explore the supporting passages."
         )
 
         # Horizontal clickable page boxes.
 
         tabs = st.tabs([
-            f"Page {page}"
+            f"{unit.title()} {page}"
             for page in pages
         ])
 
@@ -837,7 +856,7 @@ def show_sources(sources):
                 page_sources = by_page[page]
 
                 render_content(
-                    f"**Page {page}**"
+                    f"**{unit.title()} {page}**"
                 )
 
                 st.caption(
@@ -930,22 +949,27 @@ with st.container(horizontal=True):
 
 
 # ==========================================
-# SIDEBAR
+# UPLOAD (in the main page, so phones and tablets see it first)
 # ==========================================
 
 action = None
 
-with st.sidebar:
+has_document = "document" in st.session_state
 
-    st.header("Your workspace")
+with st.expander(
+    "Upload or replace your document",
+    expanded=not has_document,
+    icon=":material/upload_file:"
+):
 
     st.caption(
-        "Upload a document to begin your research."
+        f"PDF, Word (.docx), PowerPoint (.pptx), .txt or .md · "
+        f"Max {MAX_FILE_MB} MB, {MAX_PAGES} pages or slides"
     )
 
     uploaded = st.file_uploader(
-        f"PDF document · Max {MAX_FILE_MB} MB, {MAX_PAGES} pages",
-        type="pdf",
+        "Choose a document",
+        type=SUPPORTED_EXTENSIONS,
         key=f"pdf_{st.session_state.uploader_key}",
     )
 
@@ -969,6 +993,8 @@ with st.sidebar:
                 None
             )
 
+            file_name = safe_name(uploaded.name)
+
             try:
 
                 with st.spinner(
@@ -976,12 +1002,13 @@ with st.sidebar:
                 ):
 
                     pages = extract_pages(
-                        uploaded.getvalue()
+                        uploaded.getvalue(),
+                        file_name
                     )
 
                     chunks = chunk_pages(
                         pages,
-                        uploaded.name
+                        file_name
                     )
 
                     index = build_index(chunks)
@@ -990,7 +1017,13 @@ with st.sidebar:
 
                     "id": uploaded.file_id,
 
-                    "name": uploaded.name,
+                    "name": file_name,
+
+                    "kind": KIND_LABELS[
+                        file_name.lower().rsplit(".", 1)[-1]
+                    ],
+
+                    "unit": pages[0].get("unit", "page"),
 
                     "size_mb": (
                         uploaded.size / (1024 * 1024)
@@ -1012,13 +1045,26 @@ with st.sidebar:
             except Exception:
 
                 logging.exception(
-                    "PDF analysis failed"
+                    "Document analysis failed"
                 )
 
                 st.error(
                     "The document could not be analysed. "
                     "Check the terminal for details."
                 )
+
+
+# ==========================================
+# SIDEBAR
+# ==========================================
+
+with st.sidebar:
+
+    st.header("Your workspace")
+
+    st.caption(
+        "Upload a document on the main page to begin."
+    )
 
     document = st.session_state.get(
         "document"
@@ -1036,9 +1082,7 @@ with st.sidebar:
             document["pages"]
         )
 
-        file_size = (
-            uploaded.size / (1024 * 1024)
-        )
+        file_size = document["size_mb"]
 
         render_content(
             f"""
@@ -1053,10 +1097,10 @@ with st.sidebar:
                 </div>
 
                 <div class="document-details">
-                    {page_count} pages
+                    {page_count} {document["unit"]}s
                     &nbsp;·&nbsp;
                     {file_size:.1f} MB
-                    &nbsp;·&nbsp; PDF
+                    &nbsp;·&nbsp; {escape(document["kind"])}
                 </div>
 
                 <div class="document-status">
@@ -1126,7 +1170,7 @@ if not document:
 
         <div class="welcome-description">
             Turn complex research papers into clear,
-            meaningful insights. Upload your PDF,
+            meaningful insights. Upload your document,
             ask questions and explore answers supported
             by the original document.
         </div>
@@ -1195,7 +1239,7 @@ if not document:
 
             <div class="feature-description">
                 Review supporting passages and
-                verify information against the PDF.
+                verify information against the original.
             </div>
 
         </div>
@@ -1204,7 +1248,7 @@ if not document:
     st.write("")
 
     st.caption(
-        "Start by uploading a PDF using the sidebar."
+        "Start by choosing a document in the upload box above."
     )
 
 
@@ -1369,7 +1413,7 @@ st.divider()
 
 st.caption(
     "Privacy: Files are not permanently saved by this app. "
-    "Text from your PDF is sent to Google Gemini, which may "
+    "Text from your document is sent to Google Gemini, which may "
     "use free-tier data to improve its products. "
     "Use only public documents. "
     "Always verify AI-generated answers against the original sources."
