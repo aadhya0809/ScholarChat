@@ -76,3 +76,24 @@ def chunk_pages(pages, filename):
                 break
 
     return chunks
+# ==========================================
+# ADDITIONAL FILE FORMAT SUPPORT
+# ==========================================
+
+import io
+import csv
+from pathlib import Path
+from docx import Document
+from pptx import Presentation
+from PIL import Image
+from google import genai
+from google.genai import types
+
+
+SUPPORTED_TYPES = [
+    "pdf", "docx", "txt", "md",
+    "pptx", "csv",
+    "jpg", "jpeg", "png", "webp"
+]
+
+FILE_LIMITS = 
